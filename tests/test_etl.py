@@ -195,6 +195,20 @@ class TestReplay(unittest.TestCase):
         self.assertEqual(grid[4:7], [1, 1, [8, 2, 1]])
         self.assertEqual(list(base64.b64decode(grid[7])), [255, 128, 128])
 
+        self.assertEqual(etl.sides(result)["grids"], [[1, 1, [2], []]])
+
+    def test_mixed_side_aim_and_counts(self):
+        result = etl.Aggregates()
+        key = ("a", "map", "agent", "ability", 12)
+        result.attack_uses[key[:4]] = 1
+        result.attack_agents[key[:3]] = 3
+        result.cells[key] = [3, 2, 1, 0, -2]
+        result.attack_cells[key] = [2, 1, 0, 0, -2]
+        self.assertEqual(
+            etl.sides(result)["grids"],
+            [[1, 3, [2], [1, 128, 128, 1, 255, 128, 128]]],
+        )
+
     def test_league_excludes_focal_team(self):
         data = etl.Aggregates()
         for team, n, r in [("a", 10, 5), ("b", 100, 10)]:

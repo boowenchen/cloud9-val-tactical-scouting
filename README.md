@@ -1,4 +1,6 @@
-# Cloud9 VAL scouting ETL
+# Cloud9 VAL tactical scouting
+
+## Local replay
 
 Run locally with uv and Python 3.12. Keep the licensed GRID clone outside this repository.
 The reader uses `STL_DATA_DIR`, which defaults to `/home/ubuntu/dev/data/cloud9-grid`.
@@ -13,9 +15,63 @@ uv run python etl/build_val_scouting.py
 uv run python -m unittest -v
 ```
 
-Smoke builds go in `derived/smoke/web-data/`. The full build writes three files in
+Smoke builds go in `derived/smoke/web-data/`. The full build writes four aggregate files in
 `derived/web-data/`. The test suite runs synthetic replay tests and validates each
 available build against the local CSV indexes.
+
+## Web app
+
+With the local aggregates in place, use Node 24 and npm from `web/`.
+
+```sh
+cd web
+npm install
+npm test
+npm run build
+npm run preview
+```
+
+Use `npm run dev` for development. Dev, build and preview call
+`scripts/sync_web_data.mjs` to copy only the known aggregate JSON files into
+`web/public/data/`. Preview also refreshes the copy in the existing static build.
+The static root is `web/dist/`. Both locations are ignored. **The bundle contains
+licensed aggregates. Keep it local and do not upload it to public hosting.**
+An older three-file export can still show the combined heatmap. Rerun the local
+ETL to enable side filtering and the side-specific brief. Vitest runs synthetic
+checks without data and adds a full integration test when local exports exist.
+
+Anti-Strat studies the selected opponent across all its games on the selected
+map. Self-Scouting studies the selected Cloud9 roster. Choose a comparison card
+to locate its 5 m cell, or hover a cell to inspect evidence. Zoom and drag to
+pan. Export brief opens the print dialog with the active layer and map-wide
+scouting brief. The attack and defense recommendations are coaching suggestions
+based on repeated origins. Each uses at least two hits and five eligible agent
+rounds, ranking hits divided by eligible rounds plus ten to downweight small
+samples. The economy card compares same-side buy transitions.
+
+The map uses the nearest named callout to each cell center. Boundaries and
+names are approximate. Density is smoothed and scaled within each view.
+Utility arrows show representative high-volume directions and the selected
+cell. These are top-down projections of cast-weighted 3D means. Operator
+arrows use the recorded mean displacement. Late rounds are selected by elapsed
+time, regardless of whether the spike was planted.
+
+The league panel uses the ETL's map-wide comparisons on both sides. A
+significance badge requires an upper-tail Fisher exact test with Bonferroni
+adjustment for the number of map cells times the number of observed
+agent–ability pairs on that map, at 0.05. Within-series correlation can affect
+the test. Treat these flags as review priorities.
+
+### Visual sources
+
+Map diagrams, thumbnails, coordinate transforms, rounded callout positions and
+agent portraits come from [VALORANT-API maps](https://valorant-api.com/v1/maps)
+and [agents](https://valorant-api.com/v1/agents?isPlayableCharacter=true).
+The [Cloud9 mark](https://commons.wikimedia.org/wiki/File:Cloud9_Logo_2023.svg)
+and [Sentinels mark](https://www.vlr.gg/team/2/sentinels) identify teams.
+Game artwork and trademarks belong to their respective owners. These local
+visual assets are separate from GRID exports. No remote requests are needed
+when scouting.
 
 ## Replay and coverage
 
@@ -57,7 +113,15 @@ share of team rounds with that agent and at least one usable cast. The sparse
 casts in one round may occupy multiple cells. Never sum cell round counts to
 obtain the total rounds.
 
-Both output files use the same row-major grid. The origin is the minimum x and y
+`utility_sides.json` follows the exact order of the utility grids and cells.
+It contains attack used rounds, attack agent rounds, attack casts per cell
+and a flat array for cells containing casts from both sides. Each mixed cell
+stores its attack round count followed by attack and defense mean XYZ bytes.
+Subtract attack counts from the combined totals for defense. A single-side
+cell reuses the combined round count and vector. Freeze-end sides apply to
+all casts in the attempt, including freeze time.
+
+Utility and Operator data use the same row-major grid. The origin is the minimum x and y
 of the map, and both axes increase in GRID coordinates. Each cell spans 500 cm,
 clipped to the map at the outer edge. This browser example returns normalized
 cell centers and the mean 3D aim vector for each cell. Vector length reflects

@@ -18,3 +18,9 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+
+# Local web dependencies, copied scouting data and static output
+/web/public/data/
+/web/dist/
+/web/node_modules/
+*.tsbuildinfo

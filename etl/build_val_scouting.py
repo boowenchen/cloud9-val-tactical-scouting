@@ -257,6 +257,9 @@ class Aggregates:
     agents: Counter = field(default_factory=Counter)
     uses: Counter = field(default_factory=Counter)
     cells: dict = field(default_factory=dict)
+    attack_cells: dict = field(default_factory=dict)
+    attack_agents: Counter = field(default_factory=Counter)
+    attack_uses: Counter = field(default_factory=Counter)
     profiles: dict = field(default_factory=dict)
     positions: Counter = field(default_factory=Counter)
     lines: dict = field(default_factory=dict)
@@ -307,6 +310,7 @@ def play_round(events, state, grid, meta, casts, previous, result):
     stats["rounds"] += 1
     used, placed, observed, sighted = set(), set(), set(), set()
     operators = set()
+    cast_vectors = []
     live = None
     opening = {}
     profiles = {t: result.profiles.setdefault((t, m), Counter()) for t in team_ids}
@@ -315,7 +319,8 @@ def play_round(events, state, grid, meta, casts, previous, result):
         state.merge(game, event.includesFullState)
         if kind == "game-started-round":
             carry = Counter(state.teams[p] for p in state.holders)
-            for t, agent in {(state.teams[p], a) for p, a in state.agents.items()}:
+            agents = {(state.teams[p], a) for p, a in state.agents.items()}
+            for t, agent in agents:
                 result.agents[t, m, agent] += 1
         if kind == "player-used-ability" and event.id in casts:
             gid, player, sample = casts[event.id]
@@ -334,7 +339,9 @@ def play_round(events, state, grid, meta, casts, previous, result):
             key = (state.teams[pid], m, state.agents[pid], event.target.id)
             used.add(key)
             key += (cell,)
-            add_vector(result.cells, key, (aim["x"], aim["y"], aim["z"]), key not in placed)
+            vector = (aim["x"], aim["y"], aim["z"])
+            cast_vectors.append((key, vector, key not in placed))
+            add_vector(result.cells, key, vector, key not in placed)
             placed.add(key)
             stats["casts_gridded"] += 1
         if event.target.id == "operator":
@@ -385,6 +392,13 @@ def play_round(events, state, grid, meta, casts, previous, result):
                     vec = (target.x - origin.x, target.y - origin.y)
                     add_vector(result.lines, key, vec, key not in sighted)
                     sighted.add(key)
+    # Freeze end assigns a side to the whole attempt, including pre-round casts.
+    attackers = {t for t, (side, _) in opening.items() if side == "attacker"}
+    result.attack_agents.update((t, m, agent) for t, agent in agents if t in attackers)
+    result.attack_uses.update(key for key in used if key[0] in attackers)
+    for key, vector, first in cast_vectors:
+        if key[0] in attackers:
+            add_vector(result.attack_cells, key, vector, first)
     result.uses.update(used)
     result.positions.update(observed)
     for t, _, w in {key[:3] for key in observed}:
@@ -553,6 +567,28 @@ def utility(data):
     }
 
 
+def sides(data):
+    """Store just the split, in utility grid and cell order. Pure cells reuse the mean."""
+    groups = {}
+    for key, (n, _, *vector) in sorted(data.cells.items()):
+        group = groups.setdefault(
+            key[:4], [data.attack_uses[key[:4]], data.attack_agents[key[:3]], [], []]
+        )
+        count, rounds, *attack = data.attack_cells.get(key, (0, 0))
+        group[2].append(count)
+        if 0 < count < n:
+            defense = [v - a for v, a in zip(vector, attack)]
+            group[3].append(rounds)
+            for sums, total in ((attack, count), (defense, n - count)):
+                group[3].extend(128 + round(127 * max(-1, min(1, c / total))) for c in sums)
+    return {
+        "schema": 1,
+        "columns": ["attack_used", "attack_agent", "attack_casts", "mixed_cells"],
+        "mixed_stride": ["attack_rounds", "ax", "ay", "az", "dx", "dy", "dz"],
+        "grids": list(groups.values()),
+    }
+
+
 def cards(data, names):
     result = []
     for c9 in sorted(CLOUD9):
@@ -641,6 +677,7 @@ def export(data, out):
         ("index", index),
         ("utility_heatmaps", utility),
         ("operator_profiles", operators),
+        ("utility_sides", sides),
     ):
         payload = msgspec.json.encode(builder(data))
         path = out / (name + ".json")
@@ -666,6 +703,8 @@ def main():
             data.combine(result)
             if i % 50 == 0:
                 print(f"{i}/{len(selected)} series in {time.monotonic() - start:.1f}s", flush=True)
+    if data.stats["missing_freeze"]:
+        raise ValueError("Cannot assign attack and defense without freeze end")
     sizes = export(data, out)
     print(dict(data.stats))
     print(sizes, "total bytes", sum(sizes.values()))
