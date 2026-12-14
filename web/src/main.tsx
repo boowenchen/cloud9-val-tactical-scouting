@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ChevronDown,
   Crosshair,
   Database,
   Download,
+  FolderOpen,
   Layers3,
   Maximize,
   Minimize,
@@ -20,6 +21,7 @@ import {
   deviations,
   format,
   loadData,
+  loadFolder,
   positions,
   title,
   type Arena,
@@ -29,6 +31,8 @@ import {
   type Side,
   type Team,
 } from './data'
+import { portrait, radar } from './artwork'
+import sentinels from '../public/sen.png?inline'
 import { geometry } from './geometry'
 import { Radar } from './Radar'
 import { Brief, League } from './Insights'
@@ -177,13 +181,7 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
               <>
                 <Select
                   label="Agent"
-                  icon={
-                    agent ? (
-                      <img src={'/agents/' + agent.replace('/', '') + '.webp'} alt="" />
-                    ) : (
-                      <Users />
-                    )
-                  }
+                  icon={agent ? <img src={portrait(agent)} alt="" /> : <Users />}
                   options={[['', 'All agents'], ...unique(samples.map((s) => s.agent))]}
                   value={agent}
                   onChange={(v) => {
@@ -283,11 +281,15 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
   )
 }
 
-function App({ data }: { data: Data }) {
+function App({ data, controls }: { data: Data; controls: ReactNode }) {
   const { maps, teams, counts } = data.index
-  const [home, setHome] = useState(teams.find((t) => t.name === 'Cloud9')!)
-  const [opponent, setOpponent] = useState(teams.find((t) => t.name === 'Sentinels')!)
-  const [map, setMap] = useState(maps.find((m) => m.name === 'haven')!)
+  const [home, setHome] = useState(
+    teams.find((t) => t.name === 'Cloud9') ?? teams.find((t) => t.cloud9)!,
+  )
+  const [opponent, setOpponent] = useState(
+    teams.find((t) => t.name === 'Sentinels') ?? teams.find((t) => t.id !== home.id)!,
+  )
+  const [map, setMap] = useState(maps.find((m) => m.name === 'haven') ?? maps[0])
   const [self, setSelf] = useState(false)
   const team = self ? home : opponent
   const profiles = data.op.profiles.filter((p) => p.team_id === team.id)
@@ -302,16 +304,11 @@ function App({ data }: { data: Data }) {
   const lookup = (id: string) => teams.find((t) => t.id === id)!
   const changeMap = (s: string) => setMap(maps.find((m) => m.name === s)!)
   const mode = self ? 'Self-scouting' : 'Anti-strat'
-  useEffect(() => {
-    document.title = [home.name, mode, self ? '' : team.name, title(map.name)]
-      .filter(Boolean)
-      .join(' • ')
-  }, [home, mode, team, map])
   return (
     <>
       <header>
         <div className="shell flex items-center">
-          <img className="brand" alt="Cloud9" src="/cloud9.svg" />
+          <img className="brand" alt="Cloud9" src="./cloud9.svg" />
           <h1>Tactical Scouting</h1>
           <span className="game">VALORANT</span>
           <div className="summary ml-auto flex items-center">
@@ -335,6 +332,7 @@ function App({ data }: { data: Data }) {
           </button>
         </div>
       </header>
+      {controls}
       <main className="shell">
         <div className="command">
           <div>
@@ -342,7 +340,7 @@ function App({ data }: { data: Data }) {
             <Select
               label="Our team"
               value={home.id}
-              icon={<img src="/cloud9.svg" alt="" />}
+              icon={<img src="./cloud9.svg" alt="" />}
               options={options(teams.filter((t) => t.cloud9))}
               onChange={(id) => {
                 if (id === opponent.id) setOpponent(home)
@@ -358,7 +356,7 @@ function App({ data }: { data: Data }) {
                 <Select
                   label="Opponent"
                   value={opponent.id}
-                  icon={opponent.name === 'Sentinels' ? <img src="/sen.png" alt="" /> : <Shield />}
+                  icon={opponent.name === 'Sentinels' ? <img src={sentinels} alt="" /> : <Shield />}
                   options={options(teams.filter((t) => t.id !== home.id))}
                   onChange={(id) => setOpponent(lookup(id))}
                 />
@@ -370,7 +368,7 @@ function App({ data }: { data: Data }) {
             <Select
               label="Map"
               value={map.name}
-              icon={<img src={'/maps/' + map.name + '-banner.png'} alt="" />}
+              icon={<img src={radar(map.name, '-banner')} alt="" />}
               options={maps.map((m) => [
                 m.name,
                 title(m.name) + (profiles.some((p) => p.map === m.name) ? '' : ' · No rounds'),
@@ -413,25 +411,91 @@ function App({ data }: { data: Data }) {
           </div>
         )}
         <footer>
-          GRID · VCT &amp; Game Changers &nbsp; / &nbsp; {format(counts.valid_series)} series ·{' '}
-          {format(counts.valid_games)} games · {format(counts.rounds)} rounds ·{' '}
-          {format(counts.casts_gridded)} casts · {format(counts.supplements)} supplements
+          {data.index.is_synthetic_demo
+            ? 'Synthetic Demo Mode (No GRID Data)'
+            : 'GRID · VCT & Game Changers'}{' '}
+          &nbsp; / &nbsp; {format(counts.valid_series)} series · {format(counts.valid_games)} games ·{' '}
+          {format(counts.rounds)} rounds · {format(counts.casts_gridded)} casts ·{' '}
+          {format(counts.supplements)} supplements
+          <p className="mt-2">
+            Tactical Scouting isn't endorsed by Riot Games and doesn't reflect the views or opinions of
+            Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot
+            Games, and all associated properties are trademarks or registered trademarks of Riot Games,
+            Inc.
+          </p>
         </footer>
       </main>
     </>
   )
 }
 
-const root = createRoot(document.getElementById('root')!)
-root.render(<div className="empty">Loading scouting data…</div>)
-loadData()
-  .then((data) => root.render(<App data={data} />))
-  .catch((error) => {
-    root.render(
-      <div className="empty">
-        <h2>Scouting data unavailable</h2>
-        <p>{error.message}</p>
-        <button onClick={() => location.reload()}>Retry</button>
-      </div>,
-    )
-  })
+function Workspace() {
+  const picker = useRef<HTMLInputElement>(null)
+  const [data, setData] = useState<Data>()
+  const [revision, setRevision] = useState(0)
+  const [imported, setImported] = useState(false)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+
+  async function open(files?: File[]) {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await (files ? loadFolder(files) : loadData())
+      setData(next)
+      setImported(!!files)
+      setRevision((n) => n + 1)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to read scouting data.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => {
+    void open()
+  }, [])
+
+  const demo = data?.index.is_synthetic_demo
+  const controls = (
+    <div className="source-bar shell">
+      <span className={'source-pill' + (demo ? ' demo' : '')} role="status">
+        <Database size={14} />
+        {busy
+          ? 'Loading scouting data…'
+          : !data
+            ? 'Scouting data unavailable'
+            : demo
+              ? 'Synthetic Demo Mode (No GRID Data)'
+              : 'Local dataset · ' + format(data.index.counts.series_processed) + ' series processed'}
+      </span>
+      <div className="source-actions">
+        {(!data || imported) && (
+          <button disabled={busy} onClick={() => open()}>
+            {data ? 'Reset' : 'Retry'}
+          </button>
+        )}
+        <button disabled={busy} onClick={() => picker.current?.click()} aria-describedby="privacy">
+          <FolderOpen size={16} /> Load Local derived/ Folder
+        </button>
+        <input
+          hidden
+          type="file"
+          multiple
+          {...{ webkitdirectory: '' }}
+          ref={picker}
+          aria-label="Local scouting exports"
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            if (files.length) void open(files)
+          }}
+        />
+      </div>
+      <span id="privacy">Files stay in this tab. No uploads.</span>
+      {error && <p role="alert">{error} Select derived/ or its web-data/ folder.</p>}
+    </div>
+  )
+  return data ? <App key={revision} data={data} controls={controls} /> : controls
+}
+
+createRoot(document.getElementById('root')!).render(<Workspace />)

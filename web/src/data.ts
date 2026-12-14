@@ -1,3 +1,5 @@
+import atlas from './atlas.json'
+
 export type Team = { id: string; name: string; cloud9: boolean; games: number }
 export type Arena = {
   name: string
@@ -7,6 +9,7 @@ export type Arena = {
   bounds: { xmin: number; xmax: number; ymin: number; ymax: number }
 }
 export type Index = {
+  is_synthetic_demo?: boolean
   teams: Team[]
   maps: Arena[]
   bin_cm: number
@@ -75,26 +78,35 @@ type Operators = {
 }
 type Sides = { grids: Split[]; mixed_stride: string[] }
 
-export async function loadData(request = fetch) {
-  async function read<T>(name: string, optional = false): Promise<T> {
-    const response = await request(import.meta.env.BASE_URL + 'data/' + name + '.json')
-    if (
-      optional &&
-      (response.status === 404 || response.headers.get('content-type')?.includes('text/html'))
-    )
-      return null as T
-    if (!response.ok) throw Error('Unable to load ' + name + '.json')
-    const payload = await response.json()
-    if (payload.schema !== 1) throw Error('Unsupported schema for ' + name)
-    return payload
+type Read = (name: string) => Promise<unknown | null>
+
+async function readExport(read: Read, rawIndex: unknown) {
+  function check<T>(payload: unknown, name: string): T {
+    if (payload === null) throw Error('Missing ' + name + '.json')
+    if ((payload as { schema?: number })?.schema !== 1) throw Error('Unsupported schema for ' + name)
+    return payload as T
   }
-  const [index, op, utility, sides] = await Promise.all([
-    read<Index>('index'),
-    read<Operators>('operator_profiles'),
-    read<Utility>('utility_heatmaps'),
-    read<Sides | null>('utility_sides', true),
+  const index = check<Index>(rawIndex, 'index')
+  const [profiles, heatmaps, breakdown] = await Promise.all([
+    read('operator_profiles'),
+    read('utility_heatmaps'),
+    read('utility_sides'),
   ])
+  const op = check<Operators>(profiles, 'operator_profiles')
+  const utility = check<Utility>(heatmaps, 'utility_heatmaps')
+  const sides = breakdown === null ? null : check<Sides>(breakdown, 'utility_sides')
   if (
+    !index.teams?.some((t) => t.cloud9) ||
+    index.teams.length < 2 ||
+    !index.maps?.length ||
+    !index.maps.every((m) => Object.hasOwn(atlas, m.name) && m.bounds) ||
+    !['series_processed', 'valid_series', 'valid_games', 'rounds', 'casts_gridded', 'supplements'].every(
+      (key) => Number.isSafeInteger(index.counts?.[key]),
+    ) ||
+    !op.profiles?.length ||
+    !op.profiles.every((p) => p.windows?.length === 3) ||
+    !Array.isArray(utility.grids) ||
+    !Array.isArray(utility.anomalies) ||
     utility.columns.join() !== 'team_id,map,agent,ability,used_rounds,agent_rounds,cells,aim' ||
     utility.cell_stride.join() !== 'cell,casts,rounds' ||
     op.windows_s.join() !== '0-20,20-40,40+' ||
@@ -104,12 +116,64 @@ export async function loadData(request = fetch) {
       (sides.grids.length !== utility.grids.length ||
         sides.mixed_stride.join() !== 'attack_rounds,ax,ay,az,dx,dy,dz'))
   ) {
-    throw Error('Incompatible scouting data. Sync a matching set of exports.')
+    throw Error('Incompatible scouting data. Select a matching set of exports.')
   }
   const sources = utility.grids.map((grid, i) => ({ grid, split: sides?.grids[i] }))
+  for (const { grid, split } of sources) {
+    const flat = grid[6]
+    if (
+      !Array.isArray(flat) ||
+      flat.length % 3 ||
+      atob(grid[7]).length !== flat.length ||
+      (sides && (!split || split[2].length * 3 !== flat.length || split[3].length % 7))
+    )
+      throw Error('Inconsistent utility grids. Select a matching set of exports.')
+  }
   return { index, op, sources, anomalies: utility.anomalies, hasSides: !!sides }
 }
-export type Data = Awaited<ReturnType<typeof loadData>>
+
+export async function loadData(request = fetch) {
+  const from =
+    (dir: string): Read =>
+    async (name) => {
+      const response = await request('./' + dir + '/' + name + '.json', { cache: 'no-store' })
+      if (
+        response.status === 404 ||
+        (response.ok && response.headers.get('content-type')?.includes('text/html'))
+      )
+        return null
+      if (!response.ok) throw Error('Unable to load ' + name + '.json')
+      return response.json()
+    }
+  const derived = from('derived')
+  const index = await derived('index')
+  if (index !== null) return readExport(derived, index)
+  const demo = from('demo')
+  const data = await readExport(demo, await demo('index'))
+  if (!data.index.is_synthetic_demo) throw Error('Demo is missing its synthetic marker.')
+  return data
+}
+
+// Never pass a selected file, path, or its contents to fetch. Resolve one complete
+// directory up front so a smoke export or a different run cannot fill missing files.
+export async function loadFolder(files: File[]) {
+  const entries = new Map(
+    files.map((file) => [file.webkitRelativePath?.replace(/^[^/]+\//, '') || file.name, file]),
+  )
+  const dir = entries.has('index.json') ? '' : 'web-data/'
+  const read: Read = async (name) => {
+    const file = entries.get(dir + name + '.json')
+    if (!file) return null
+    try {
+      return JSON.parse(await file.text())
+    } catch {
+      throw Error('Cannot read ' + name + '.json')
+    }
+  }
+  return readExport(read, await read('index'))
+}
+
+export type Data = Awaited<ReturnType<typeof readExport>>
 
 export function decode({ grid, split }: Source, side: Side): Sample {
   const [, , agent, ability, used, total, flat, aim] = grid

@@ -1,6 +1,16 @@
 # Licensed GRID data and extracts
 stl-hackathon-2026-grid-starter/
 cloud9-grid/
+raw/
+raw-data/
+val/
+lol/
+val-ability-supplements/
+web-data/
+*.jsonl.*
+*.csv.*
+.env
+.env.*
 *.zst
 *.jsonl
 *.csv
@@ -11,6 +21,16 @@ series.csv
 *.duckdb*
 *.db
 derived/
+utility_heatmaps.json
+utility_sides.json
+operator_profiles.json
+/web/public/*.json
+/web/public/demo/*
+!/web/public/demo/index.json
+!/web/public/demo/manifest.json
+!/web/public/demo/utility_heatmaps.json
+!/web/public/demo/utility_sides.json
+!/web/public/demo/operator_profiles.json
 
 # Python
 .venv/
@@ -24,3 +44,9 @@ __pycache__/
 /web/dist/
 /web/node_modules/
 *.tsbuildinfo
+
+# Only share the project inspection profile
+/.idea/*
+!/.idea/inspectionProfiles/
+/.idea/inspectionProfiles/*
+!/.idea/inspectionProfiles/Scouting.xml

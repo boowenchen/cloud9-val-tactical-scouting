@@ -1,44 +1,132 @@
-# Cloud9 VAL tactical scouting
+# Cloud9 VAL Tactical Scouting
 
-## Local replay
+[Live Interactive Demo (Synthetic Demo Mode + Local GRID Loader)](https://boowenchen.github.io/cloud9-val-tactical-scouting/) ·
+[1080p Public Demo Video (Full 857-Series GRID Run)](https://youtu.be/t4jdIbXUCao) ·
+[Source code](https://github.com/boowenchen/cloud9-val-tactical-scouting) · [MIT license](LICENSE)
 
-Run locally with uv and Python 3.12. Keep the licensed GRID clone outside this repository.
-The reader uses `STL_DATA_DIR`, which defaults to `/home/ubuntu/dev/data/cloud9-grid`.
-Only use the data for the licensed hackathon. Keep the source files and all derived data
-local and out of version control.
+**Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 (VAL/GC)**
+
+This dashboard helps VALORANT and Game Changers coaches decide which rounds to
+review before a match. Compare an opponent’s utility origins with the rest of
+the field, check how their Operator positions change during a round, and print a
+brief with the evidence behind each proposed adjustment. Switch to Self-Scouting
+to look for predictable patterns in your own play.
+
+## Try the interactive demo
+
+The public site opens in **Synthetic Demo Mode (No GRID Data)**. All teams,
+counts and coordinates in the demo are fictional. No account or download is required.
+
+1. Start on **Haven** against **Opponent Alpha (Synthetic Demo)**. Select the
+   **Paranoia** card to see its origin near C Window. In this simulation, the
+   team casts there in 29 of 96 Omen rounds, compared with 6 of 192 for its
+   peers. The gap of 27.1 percentage points makes this a useful spot to review.
+2. Toggle **Attack** and **Defense**. The brief shows how often the pattern
+   repeats on each side and suggests a response to test in practice.
+3. Try **Ascent**, switch to **Operator**, and compare the three time windows.
+   Select **Self-Scouting** to review Cloud9’s fictional tendencies. **Export brief**
+   opens the browser print dialog for printing or saving a PDF.
+
+## Reproduce the full GRID run locally
+
+Only authorized participants and judges with licensed data should use this path.
+Keep the official data clone outside the project. Set the path below to the
+directory containing `val/`, `meta/` and `val-ability-supplements/`.
+
+**One-time setup** requires Python 3.12, [uv](https://docs.astral.sh/uv/), Node 24
+and npm. From the repository root in a POSIX shell, run the following.
 
 ```sh
-uv sync --locked
-uv run python etl/build_val_scouting.py --limit 10
-uv run python -m unittest -v
-uv run python etl/build_val_scouting.py
-uv run python -m unittest -v
+uv sync --locked && . .venv/bin/activate
+npm ci --prefix web
 ```
 
-Smoke builds go in `derived/smoke/web-data/`. The full build writes four aggregate files in
-`derived/web-data/`. The test suite runs synthetic replay tests and validates each
-available build against the local CSV indexes.
-
-## Web app
-
-With the local aggregates in place, use Node 24 and npm from `web/`.
+**Two commands** reproduce the aggregates and build the dashboard. Use the
+activated environment from setup.
 
 ```sh
-cd web
-npm install
-npm test
-npm run build
-npm run preview
+GRID_DATA_DIR=/absolute/path/to/cloud9-grid python3 scripts/build_aggregates.py
+cd web && npm run build
 ```
 
-Use `npm run dev` for development. Dev, build and preview call
-`scripts/sync_web_data.mjs` to copy only the known aggregate JSON files into
-`web/public/data/`. Preview also refreshes the copy in the existing static build.
-The static root is `web/dist/`. Both locations are ignored. **The bundle contains
-licensed aggregates. Keep it local and do not upload it to public hosting.**
-An older three-file export can still show the combined heatmap. Rerun the local
-ETL to enable side filtering and the side-specific brief. Vitest runs synthetic
-checks without data and adds a full integration test when local exports exist.
+The first command replays the 857-series input and writes four private JSON
+files into `derived/web-data/`. The series counter in the header counts valid
+series. The second builds a portable, synthetic-only site in `web/dist/`.
+Choose either way to view the full run.
+
+- **Browser import** — Open the interactive demo in a browser with folder
+  selection support, such as Chrome or Edge. Click **Load Local derived/ Folder**
+  and select `derived/` or `derived/web-data/`. The picker also accepts a flat
+  folder containing `index.json`, `utility_heatmaps.json`, `utility_sides.json`
+  and `operator_profiles.json`. Only these files are read. The browser may
+  call the selection an upload. Processing happens in memory in this tab, with
+  no upload or persistent storage. Verify the **857 series processed** badge.
+  Reset or reload to discard the selection. Keep any printed brief private.
+- **Private preview** — From `web/`, run `npm run preview` and open the local
+  URL. Vite serves the four files at `./derived/` directly from
+  `web/public/derived/`, its `web-data/` subfolder or the root
+  `derived/web-data/`, in that order. `npm run dev` uses the same lookup.
+  Keep these servers restricted to authorized users. When the index is absent
+  the app falls back to `./demo/`. Older exports without `utility_sides.json`
+  support combined heatmaps only.
+
+The original `STL_DATA_DIR` variable is supported when `GRID_DATA_DIR` is unset.
+The default is `~/dev/data/cloud9-grid`. Add `--limit 10` to the Python command
+for a smoke run under `derived/smoke/web-data/`, which the folder loader skips
+when you choose the parent `derived/`.
+
+## Public build and tests
+
+No GRID clone is needed for the demo. After installing web dependencies, run
+`cd web && npm run build:pages && npm run preview:pages` to preview the public
+experience locally. All static builds disable Vite’s automatic public-directory
+copy, clear the output directory and generate fresh demo files from math alone.
+Map and agent images load up front so local selections generate no requests.
+Regenerate the checked-in fixtures with `python3 scripts/generate_synthetic_demo.py`
+from the project root.
+
+Select **GitHub Actions** under **Settings → Pages → Build and deployment** in
+GitHub. The [Pages workflow](.github/workflows/deploy-pages.yml) runs on pushes to
+`main` or manual dispatch. It tests the app, checks the build contents and
+publishes only `web/dist/`. Never publish the project root or `web/public/`.
+
+```sh
+uv run --with pytest pytest
+cd web && npm test && npm run build
+```
+
+Python checks replay behavior and fixture reproducibility. Vitest checks the
+loader, grid decoding, denominators, side splits, Operator windows and league
+comparisons. Both suites add local integration checks when exports exist.
+
+## Methodology and JetBrains tooling
+
+The replay reconciles round attempts against final scores, joins casts to
+player positions and groups observations into 5 m cells. A coach can compare
+the share of eligible rounds with a cast from a particular cell against all
+other teams on that map. The brief ranks repeated origins by side and pairs
+them with suggestions for VOD review. Separate inventory snapshots estimate
+Operator buys and show whether they follow an eco.
+
+We used **JetBrains PyCharm 2025.3** to format and inspect the Python entry
+point and synthetic generator. The [shared inspection profile](.idea/inspectionProfiles/Scouting.xml)
+checks argument lists, types and local variables. To repeat the inspections
+with PyCharm’s command-line tools on Linux, run the following from the root.
+
+```sh
+"$PYCHARM_HOME/bin/inspect.sh" "$PWD/scripts" "$PWD/.idea/inspectionProfiles/Scouting.xml" /tmp/scouting-inspections -v2
+```
+
+## Data rights
+
+The [MIT license](LICENSE) covers original project code. The official GRID
+feeds, supplements, metadata, documentation and private exports remain subject
+to the data repository’s separate `LICENSE.md`. Use them only for the authorized
+hackathon purpose during the license period. Never commit, upload, redistribute
+or publicly host them. Stop using them when the license expires or ends early.
+Third-party artwork and trademarks remain with their owners.
+
+## Reading the scouting brief
 
 Anti-Strat studies the selected opponent across all its games on the selected
 map. Self-Scouting studies the selected Cloud9 roster. Choose a comparison card

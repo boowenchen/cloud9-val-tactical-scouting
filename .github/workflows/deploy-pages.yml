@@ -1,0 +1,59 @@
+name: Deploy synthetic scouting demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test and build without licensed inputs
+        working-directory: web
+        run: |
+          test -z "$(git ls-files --cached --ignored --exclude-standard -- :/)"
+          npm ci
+          npm test
+          npm run build:pages
+      - name: Check the exact files before upload
+        run: |
+          diff -r web/public/demo web/dist/demo
+          test ! -e web/dist/derived
+          test ! -e web/dist/data
+          test -z "$(find web/dist -type l -print -quit)"
+          test -z "$(find web/dist -type f \
+            ! -path 'web/dist/demo/*.json' ! -path 'web/dist/assets/*.js' \
+            ! -path 'web/dist/assets/*.css' ! -path 'web/dist/assets/*.woff*' \
+            ! -path 'web/dist/cloud9.svg' ! -path 'web/dist/index.html' -print -quit)"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: deployment

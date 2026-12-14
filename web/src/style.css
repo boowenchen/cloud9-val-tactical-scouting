@@ -1,4 +1,6 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+@source './*.tsx';
+@source '../index.html';
 @font-face {
   font-family: Inter;
   font-weight: 100 900;
@@ -1134,5 +1136,87 @@ footer {
   }
   footer {
     margin: 10px 0;
+  }
+}
+
+.source-bar,
+.source-pill,
+.source-actions,
+.source-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.source-bar {
+  flex-wrap: wrap;
+  padding-top: 16px;
+  gap: 10px 16px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.source-pill {
+  padding: 7px 12px;
+  color: #79ecd2;
+  background: #0d2d2d;
+  border: 1px solid #20524d;
+  font-weight: 650;
+  border-radius: 99px;
+}
+.source-pill.demo {
+  background: #102839;
+  border-color: #22536d;
+  color: #7edaff;
+}
+.source-actions {
+  margin-left: auto;
+  order: 1;
+}
+.source-actions button {
+  padding: 8px 13px;
+  color: #deebf9;
+  font-weight: 600;
+  background: var(--panel);
+  border: 1px solid #35485d;
+  border-radius: 6px;
+}
+.source-actions button:hover {
+  border-color: var(--cyan);
+  background: #142d41;
+}
+.source-actions svg {
+  color: #41c9ff;
+}
+.source-bar [role='alert'] {
+  order: 2;
+  width: 100%;
+  color: #ffb2a7;
+}
+@media screen and (max-width: 800px) {
+  .source-bar {
+    gap: 8px;
+  }
+  #privacy {
+    order: 2;
+    width: 100%;
+    font-size: 11px;
+  }
+}
+@media screen and (max-width: 640px) {
+  .source-bar {
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+  }
+  .source-actions {
+    margin-left: 0;
+  }
+  .source-bar:has(.demo) + main .command > div {
+    grid-column: span 2;
+  }
+}
+@media print {
+  .source-bar,
+  footer p {
+    display: none;
   }
 }

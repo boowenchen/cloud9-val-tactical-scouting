@@ -15,10 +15,16 @@ from pathlib import Path
 import msgspec
 import zstandard
 
-DATA = Path(os.environ.get("STL_DATA_DIR", "/home/ubuntu/dev/data/cloud9-grid")).resolve()
+DATA = (
+    Path(
+        os.getenv("GRID_DATA_DIR") or os.getenv("STL_DATA_DIR") or Path.home() / "dev/data/cloud9-grid"
+    )
+    .expanduser()
+    .resolve()
+)
 PROJECT = Path(__file__).resolve().parents[1]
 OUTPUT = PROJECT / "derived" / "web-data"
-CLOUD9 = {"79", "3429"}
+CLOUD9_NAMES = {"Cloud9", "Cloud9 GC"}
 BIN = 500  # centimetres
 ECO = 15000  # team loadout, credits
 
@@ -445,8 +451,7 @@ def replay(log, meta, casts, result):
     teams = (meta["team1_id"], meta["team2_id"])
     result.teams.update(teams)
     for t, opponent in (teams, teams[::-1]):
-        if t in CLOUD9:
-            result.opponents[t, opponent, m] += rounds
+        result.opponents[t, opponent, m] += rounds
 
 
 def process(job):
@@ -484,9 +489,9 @@ def index(data):
         "counts": dict(data.stats),
         "bin_cm": BIN,
         "teams": [
-            {"id": t, "name": teams[t], "cloud9": t in CLOUD9, "games": n}
+            {"id": t, "name": teams[t], "cloud9": teams[t] in CLOUD9_NAMES, "games": n}
             for t, n in sorted(
-                data.teams.items(), key=lambda x: (x[0] not in CLOUD9, teams[x[0]], x[0])
+                data.teams.items(), key=lambda x: (teams[x[0]] not in CLOUD9_NAMES, teams[x[0]], x[0])
             )
         ],
         "maps": [
@@ -591,7 +596,7 @@ def sides(data):
 
 def cards(data, names):
     result = []
-    for c9 in sorted(CLOUD9):
+    for c9 in sorted(t for t in data.teams if names[t] in CLOUD9_NAMES):
         for mode in ("Anti-Strat", "Self-Scouting"):
             ranked = []
             for (team, m), p in data.profiles.items():
@@ -691,7 +696,7 @@ def main():
     parser.add_argument("--limit", type=int, help="Smoke test the first N series under derived/smoke/")
     args = parser.parse_args()
     if DATA.is_relative_to(PROJECT):
-        parser.error("STL_DATA_DIR must be outside this repository")
+        parser.error("GRID_DATA_DIR or STL_DATA_DIR must be outside this repository")
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
     out = OUTPUT if args.limit is None else PROJECT / "derived" / "smoke" / "web-data"

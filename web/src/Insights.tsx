@@ -1,3 +1,4 @@
+import { portrait } from './artwork'
 import {
   Activity,
   BadgeCheck,
@@ -56,8 +57,8 @@ export function League({ geo, trends, team, onPick, selected, rounds, eco }: Lea
         </div>
         <p>
           Each card compares the share of rounds with a cast from one 5 m cell when that agent played.
-          League includes all other VCT and Game Changers teams on the map. Gaps are in percentage points
-          (pp).
+          League includes all other teams in the selected dataset on the map. Gaps are in percentage
+          points (pp).
         </p>
         <p>
           The three largest positive gaps require 10 team agent rounds, 50 peer agent rounds, three team
@@ -89,7 +90,7 @@ export function League({ geo, trends, team, onPick, selected, rounds, eco }: Lea
           onClick={() => onPick(t)}
         >
           <div className="flex items-center gap-3">
-            <img src={'/agents/' + t.agent.replace('/', '') + '.webp'} alt={title(t.agent)} />
+            <img src={portrait(t.agent)} alt={title(t.agent)} />
             <div className="min-w-0">
               <h3>{title(t.ability)}</h3>
               <div className="place">

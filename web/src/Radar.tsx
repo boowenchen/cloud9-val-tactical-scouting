@@ -1,3 +1,4 @@
+import { radar } from './artwork'
 import { useEffect, useRef, useState } from 'react'
 import { Locate, Minus, Plus } from 'lucide-react'
 import type { Cell } from './data'
@@ -139,7 +140,7 @@ export function Radar({ name, geo, cells, op, rays, focus, empty }: Props) {
             </filter>
           </defs>
           <image
-            href={'/maps/' + name + '.png'}
+            href={radar(name)}
             width="1000"
             height="1000"
             filter="url(#slate)"
@@ -154,7 +155,7 @@ export function Radar({ name, geo, cells, op, rays, focus, empty }: Props) {
             </filter>
           </defs>
           <image
-            href={'/maps/' + name + '.png'}
+            href={radar(name)}
             width="1000"
             height="1000"
             filter="url(#edges)"

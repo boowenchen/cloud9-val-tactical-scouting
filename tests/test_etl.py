@@ -288,10 +288,11 @@ class TestOutput(unittest.TestCase):
         for c in operators["cards"]:
             self.assertTrue(0 < c["evidence"][0] <= c["evidence"][1])
         if limit is None:
-            self.assertEqual({t["id"] for t in index["teams"] if t["cloud9"]}, etl.CLOUD9)
+            home = {t["id"]: t["name"] for t in index["teams"] if t["cloud9"]}
+            self.assertEqual(set(home.values()), etl.CLOUD9_NAMES)
             self.assertEqual(
                 {(c["for_team_id"], c["type"]) for c in operators["cards"]},
-                {(t, mode) for t in etl.CLOUD9 for mode in ("Anti-Strat", "Self-Scouting")},
+                {(t, mode) for t in home for mode in ("Anti-Strat", "Self-Scouting")},
             )
             self.assertLess(sum(path.stat().st_size for path in directory.glob("*.json")), 15_000_000)
 
