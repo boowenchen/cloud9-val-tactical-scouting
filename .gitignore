@@ -1,0 +1,20 @@
+# Licensed GRID data and extracts
+stl-hackathon-2026-grid-starter/
+cloud9-grid/
+*.zst
+*.jsonl
+*.csv
+meta/
+series.csv
+*.parquet
+*.sqlite*
+*.duckdb*
+*.db
+derived/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
