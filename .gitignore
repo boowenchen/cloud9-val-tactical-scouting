@@ -45,8 +45,11 @@ __pycache__/
 /web/node_modules/
 *.tsbuildinfo
 
-# Only share the project inspection profile
+# Share only the project inspection profile and run configurations
 /.idea/*
 !/.idea/inspectionProfiles/
 /.idea/inspectionProfiles/*
 !/.idea/inspectionProfiles/Scouting.xml
+!/.idea/runConfigurations/
+/.idea/runConfigurations/*
+!/.idea/runConfigurations/*.xml

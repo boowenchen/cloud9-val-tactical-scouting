@@ -2,6 +2,7 @@
 
 [Live Interactive Demo (Synthetic Demo Mode + Local GRID Loader)](https://boowenchen.github.io/cloud9-val-tactical-scouting/) ·
 [1080p Public Demo Video (Full 857-Series GRID Run)](https://youtu.be/t4jdIbXUCao) ·
+[JetBrains IDE & AI Workflow Showcase](AI_SHOWCASE.md) ·
 [Source code](https://github.com/boowenchen/cloud9-val-tactical-scouting) · [MIT license](LICENSE)
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 (VAL/GC)**
@@ -108,10 +109,28 @@ other teams on that map. The brief ranks repeated origins by side and pairs
 them with suggestions for VOD review. Separate inventory snapshots estimate
 Operator buys and show whether they follow an eco.
 
-We used **JetBrains PyCharm 2025.3** to format and inspect the Python entry
-point and synthetic generator. The [shared inspection profile](.idea/inspectionProfiles/Scouting.xml)
-checks argument lists, types and local variables. To repeat the inspections
-with PyCharm’s command-line tools on Linux, run the following from the root.
+### JetBrains IDE & AI Workflow Bonus
+
+See [**`AI_SHOWCASE.md`**](AI_SHOWCASE.md) for the complete breakdown of our
+**JetBrains PyCharm 2025.3** setup, structured AI-assisted engineering workflow
+(857-series streaming Zstd ETL, statistical anti-strat/self-scouting delta
+engine, synthetic public mode + offline GRID loader), and automated test gates
+(`15/15` pytest, `8/8` Vitest).
+
+- **Shared PyCharm inspection profile**: [`.idea/inspectionProfiles/Scouting.xml`](.idea/inspectionProfiles/Scouting.xml)
+  enforces `PyArgumentListInspection`, `PyTypeCheckerInspection`,
+  `PyUnusedLocalInspection`, and `PyUnboundLocalVariableInspection`.
+- **Shared PyCharm run configurations**: [`.idea/runConfigurations/`](.idea/runConfigurations/)
+  provides one-click targets for the `pytest` suite, deterministic synthetic
+  fixture generation, and 10-series local GRID smoke replays.
+- **Zero GRID data leak check** (must return 0 lines):
+
+```sh
+git ls-files | grep -Ei '\.(zst|jsonl|parquet|sqlite|duckdb)$|stl-hackathon-2026-grid-starter'
+```
+
+To repeat the inspections with PyCharm’s command-line tools on Linux, run the
+following from the repository root:
 
 ```sh
 "$PYCHARM_HOME/bin/inspect.sh" "$PWD/scripts" "$PWD/.idea/inspectionProfiles/Scouting.xml" /tmp/scouting-inspections -v2
