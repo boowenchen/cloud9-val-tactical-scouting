@@ -1,16 +1,20 @@
 # Cloud9 VAL Tactical Scouting
 
-[Live Interactive Demo (Synthetic Demo Mode + Local GRID Loader)](https://boowenchen.github.io/cloud9-val-tactical-scouting/) ·
+[Live Real 857-Series Aggregate Demo (Cloudflare Pages)](https://cloud9-val-scouting.pages.dev/) ·
+[Public Synthetic Demo (GitHub Pages + Local GRID Loader)](https://boowenchen.github.io/cloud9-val-tactical-scouting/) ·
 [1080p Public Demo Video (Full 857-Series GRID Run)](https://youtu.be/t4jdIbXUCao) ·
 [JetBrains IDE & AI Workflow Showcase](AI_SHOWCASE.md) ·
+[Junie Guidelines](.junie/guidelines.md) ·
 [Source code](https://github.com/boowenchen/cloud9-val-tactical-scouting) · [MIT license](LICENSE)
 
 **Cloud9 × JetBrains Sky’s The Limit 2026 · Category 1 (VAL/GC)**
 
 This dashboard helps VALORANT and Game Changers coaches decide which rounds to
 review before a match. Compare an opponent’s utility origins with the rest of
-the field, check how their Operator positions change during a round, and print a
-brief with the evidence behind each proposed adjustment. Switch to Self-Scouting
+the field using Bonferroni-adjusted Fisher exact tests, filter by Role and
+Agent, inspect Operator timing windows alongside mid-round pickup/transfer and
+phase anchor shifts, evaluate all maps in the **Pre-Match Veto & Vulnerability
+Matrix**, and print a brief with the evidence behind each proposed adjustment. Switch to Self-Scouting
 to look for predictable patterns in your own play.
 
 ## Try the interactive demo
@@ -115,7 +119,7 @@ See [**`AI_SHOWCASE.md`**](AI_SHOWCASE.md) for the complete breakdown of our
 **JetBrains PyCharm 2025.3** setup, structured AI-assisted engineering workflow
 (857-series streaming Zstd ETL, statistical anti-strat/self-scouting delta
 engine, synthetic public mode + offline GRID loader), and automated test gates
-(`15/15` pytest, `8/8` Vitest).
+(`15/15` pytest, `14/14` Vitest) plus repository-scoped [`.junie/guidelines.md`](.junie/guidelines.md).
 
 - **Shared PyCharm inspection profile**: [`.idea/inspectionProfiles/Scouting.xml`](.idea/inspectionProfiles/Scouting.xml)
   enforces `PyArgumentListInspection`, `PyTypeCheckerInspection`,

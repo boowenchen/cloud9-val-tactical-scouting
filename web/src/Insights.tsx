@@ -21,8 +21,20 @@ type LeagueProps = Context & {
   onPick: (t: Deviation) => void
   selected?: Deviation
   rounds: number
+  filterLabel?: string
+  onClearFilter?: () => void
 }
-export function League({ geo, trends, team, onPick, selected, rounds, eco }: LeagueProps) {
+export function League({
+  geo,
+  trends,
+  team,
+  onPick,
+  selected,
+  rounds,
+  eco,
+  filterLabel,
+  onClearFilter,
+}: LeagueProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   return (
     <aside className="panel league">
@@ -48,6 +60,16 @@ export function League({ geo, trends, team, onPick, selected, rounds, eco }: Lea
         </span>
         <small className="ml-auto shrink-0">{format(rounds)} rounds</small>
       </div>
+      {filterLabel && (
+        <div className="filter-banner">
+          <span>Filtered: {filterLabel}</span>
+          {onClearFilter && (
+            <button type="button" onClick={onClearFilter}>
+              Show all
+            </button>
+          )}
+        </div>
+      )}
       <dialog ref={dialog} aria-label="Reading the data">
         <div className="flex items-center justify-between">
           <h2>Reading the data</h2>
@@ -138,7 +160,9 @@ export function League({ geo, trends, team, onPick, selected, rounds, eco }: Lea
       ))}
       {!trends.length && (
         <p className="p-6 text-sm text-slate-400">
-          No utility cells meet the comparison thresholds for this sample.
+          {filterLabel
+            ? 'No league comparison cards match the active ' + filterLabel + ' filter.'
+            : 'No utility cells meet the comparison thresholds for this sample.'}
         </p>
       )}
     </aside>

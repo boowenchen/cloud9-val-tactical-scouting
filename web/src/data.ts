@@ -21,7 +21,10 @@ export type Profile = {
   map: string
   rounds: number
   operator_rounds: number
+  opening?: number
+  carried?: number
   buys: number
+  new_units?: number
   attacker_rounds: number
   defender_rounds: number
   attacker_buys: number

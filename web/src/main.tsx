@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  ArrowLeftRight,
   ChevronDown,
   Crosshair,
   Database,
   Download,
+  Filter,
   FolderOpen,
+  Grid2x2,
   Layers3,
   Maximize,
   Minimize,
+  Route,
   ScanEye,
   Shield,
   Users,
@@ -36,6 +40,14 @@ import sentinels from '../public/sen.png?inline'
 import { geometry } from './geometry'
 import { Radar } from './Radar'
 import { Brief, League } from './Insights'
+import { VetoMatrix } from './VetoMatrix'
+import {
+  agentRole,
+  operatorTelemetry,
+  ROLE_ORDER,
+  rosterAgents,
+  type AgentRole,
+} from './veto'
 import './style.css'
 
 function Select({
@@ -45,6 +57,7 @@ function Select({
   options,
   onChange,
   disabled,
+  className,
 }: {
   label: string
   icon?: ReactNode
@@ -52,9 +65,10 @@ function Select({
   options: [string, string][]
   onChange: (s: string) => void
   disabled?: boolean
+  className?: string
 }) {
   return (
-    <label className="select">
+    <label className={'select' + (className ? ' ' + className : '')}>
       {icon}
       <select
         aria-label={label}
@@ -80,6 +94,7 @@ const windows = ['0–20s · Opening', '20–40s · Mid-round', '40s+ · Post-pl
 
 type ScoutProps = { data: Data; team: Team; home: Team; map: Arena; profile: Profile; self: boolean }
 function Scout({ data, team, home, map, profile, self }: ScoutProps) {
+  const [role, setRole] = useState<'' | AgentRole>('')
   const [agent, setAgent] = useState('')
   const [ability, setAbility] = useState('')
   const [side, setSide] = useState<Side>('Both')
@@ -101,17 +116,46 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
     () => data.sources.filter(({ grid: g }) => g[0] === team.id && g[1] === map.name),
     [data, team, map],
   )
+  const roster = useMemo(() => rosterAgents(sources), [sources])
+  const availableRoles = useMemo(
+    () => ROLE_ORDER.filter((r) => roster.some((a) => a.role === r)),
+    [roster],
+  )
+  const roleRoster = useMemo(
+    () => (role ? roster.filter((a) => a.role === role) : roster),
+    [roster, role],
+  )
   const samples = useMemo(() => sources.map((s) => decode(s, side)), [sources, side])
-  const filtered = samples.filter((s) => !agent || agent === s.agent)
+  const roleSamples = useMemo(
+    () => (role ? samples.filter((s) => agentRole(s.agent) === role) : samples),
+    [samples, role],
+  )
+  const filtered = roleSamples.filter((s) => !agent || agent === s.agent)
+  const visibleTrends = useMemo(() => {
+    if (op || (!role && !agent)) return trends
+    return trends.filter(
+      (t) => (!role || agentRole(t.agent) === role) && (!agent || t.agent === agent),
+    )
+  }, [op, role, agent, trends])
+  const filterLabel =
+    !op && (agent || role)
+      ? [role || '', agent ? title(agent) : ''].filter(Boolean).join(' · ')
+      : undefined
+  const telemetry = useMemo(
+    () => operatorTelemetry(profile, geo, sources),
+    [profile, geo, sources],
+  )
   const w = profile.windows[period]
   const cells = useMemo(
     () =>
       op
         ? positions(w)
         : combine(
-            samples.filter((s) => (!agent || agent === s.agent) && (!ability || ability === s.ability)),
+            roleSamples.filter(
+              (s) => (!agent || agent === s.agent) && (!ability || ability === s.ability),
+            ),
           ),
-    [op, w, samples, agent, ability],
+    [op, w, roleSamples, agent, ability],
   )
   const abilitySample = filtered.find((s) => s.ability === ability)
   const casts = cells.reduce((n, c) => n + c.count, 0)
@@ -119,6 +163,7 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
     const clear = t === selected
     select(clear ? undefined : t)
     setOp(false)
+    setRole('')
     setAgent(clear ? '' : t.agent)
     setAbility(clear ? '' : t.ability)
     setSide('Both')
@@ -128,6 +173,7 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
   const active = op
     ? 'Operator · ' + windows[period]
     : [
+        role ? role : 'All roles',
         agent ? title(agent) : 'All agents',
         ability ? title(ability) : 'All abilities',
         side === 'Both' ? 'Both sides' : side,
@@ -170,19 +216,86 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
           </div>
           <div className="layers">
             {op ? (
-              <div className="windows segmented">
-                {windows.map((label, i) => (
-                  <button key={label} aria-pressed={period === i} onClick={() => setPeriod(i)}>
-                    {label}
-                  </button>
-                ))}
+              <div className="op-controls">
+                <div className="windows segmented">
+                  {windows.map((label, i) => (
+                    <button key={label} aria-pressed={period === i} onClick={() => setPeriod(i)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="op-telemetry" aria-label="Operator holder and phase transfer telemetry">
+                  <span className={'op-badge ' + (telemetry.phaseShift ? 'shift' : '')}>
+                    <Route size={13} />
+                    {telemetry.phaseShift
+                      ? 'Phase Shift: ' + telemetry.shiftSummary
+                      : telemetry.shiftSummary}
+                  </span>
+                  <span
+                    className={
+                      'op-badge ' + (telemetry.midRoundPickups > 0 ? 'transfer' : 'neutral')
+                    }
+                    title="Rounds where the team held or scored an Operator kill without opening freeze-end with one (mid-round drop recovery or enemy pickup transfer)"
+                  >
+                    <ArrowLeftRight size={13} />
+                    {telemetry.midRoundPickups > 0
+                      ? `Mid-round pickup/transfer: ${telemetry.midRoundPickups}/${telemetry.operatorRounds} Op rds`
+                      : telemetry.operatorRounds > 0
+                        ? `Freeze-end open: ${telemetry.openingRounds}/${telemetry.operatorRounds} Op rds`
+                        : 'No Op rounds recorded'}
+                  </span>
+                  {telemetry.multiOpBuys > 0 && (
+                    <span className="op-badge transfer">
+                      Dual-Op buy: +{telemetry.multiOpBuys}
+                    </span>
+                  )}
+                  {telemetry.carryRate !== null && (
+                    <span className="op-badge neutral">
+                      Carry {telemetry.carriedRounds}/{telemetry.operatorRounds} (
+                      {Math.round(telemetry.carryRate * 100)}%)
+                    </span>
+                  )}
+                  {telemetry.opRolePool.length > 0 && (
+                    <span className="op-role-pool" title="Primary sniper-role agents observed in this team's map utility sample">
+                      <small>Map Op-role pool:</small>
+                      {telemetry.opRolePool.map((a) => (
+                        <span key={a.agent} className="op-agent-chip">
+                          <img src={portrait(a.agent)} alt={title(a.agent)} />
+                          {title(a.agent)} ({a.rounds})
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <>
                 <Select
+                  label="Role"
+                  className="role-select"
+                  icon={<Filter />}
+                  options={[
+                    ['', 'All roles'],
+                    ...availableRoles.map((r): [string, string] => [r, r]),
+                  ]}
+                  value={role}
+                  onChange={(v) => {
+                    setRole(v as '' | AgentRole)
+                    setAgent('')
+                    setAbility('')
+                    select(undefined)
+                  }}
+                />
+                <Select
                   label="Agent"
                   icon={agent ? <img src={portrait(agent)} alt="" /> : <Users />}
-                  options={[['', 'All agents'], ...unique(samples.map((s) => s.agent))]}
+                  options={[
+                    ['', role ? `All ${role}s` : 'All agents'],
+                    ...roleRoster.map((a): [string, string] => [
+                      a.agent,
+                      `${title(a.agent)} (${a.rounds} rds)`,
+                    ]),
+                  ]}
                   value={agent}
                   onChange={(v) => {
                     setAgent(v)
@@ -261,12 +374,23 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
         </section>
         <League
           geo={geo}
-          trends={trends}
+          trends={visibleTrends}
           team={team.name}
           selected={selected}
           onPick={pick}
           rounds={profile.rounds}
           eco={data.op.eco_below_credits}
+          filterLabel={filterLabel}
+          onClearFilter={
+            filterLabel
+              ? () => {
+                  setRole('')
+                  setAgent('')
+                  setAbility('')
+                  select(undefined)
+                }
+              : undefined
+          }
         />
       </div>
       <Brief
@@ -281,6 +405,8 @@ function Scout({ data, team, home, map, profile, self }: ScoutProps) {
   )
 }
 
+type ViewMode = 'anti' | 'self' | 'veto'
+
 function App({ data, controls }: { data: Data; controls: ReactNode }) {
   const { maps, teams, counts } = data.index
   const [home, setHome] = useState(
@@ -290,7 +416,8 @@ function App({ data, controls }: { data: Data; controls: ReactNode }) {
     teams.find((t) => t.name === 'Sentinels') ?? teams.find((t) => t.id !== home.id)!,
   )
   const [map, setMap] = useState(maps.find((m) => m.name === 'haven') ?? maps[0])
-  const [self, setSelf] = useState(false)
+  const [viewMode, setViewMode] = useState<ViewMode>('anti')
+  const self = viewMode === 'self'
   const team = self ? home : opponent
   const profiles = data.op.profiles.filter((p) => p.team_id === team.id)
   const profile = profiles.find((p) => p.map === map.name)
@@ -303,7 +430,13 @@ function App({ data, controls }: { data: Data; controls: ReactNode }) {
     ])
   const lookup = (id: string) => teams.find((t) => t.id === id)!
   const changeMap = (s: string) => setMap(maps.find((m) => m.name === s)!)
-  const mode = self ? 'Self-scouting' : 'Anti-strat'
+  const inspectMapFromVeto = (mapName: string) => {
+    changeMap(mapName)
+    setViewMode('anti')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const modeLabel =
+    viewMode === 'self' ? 'Self-scouting' : viewMode === 'veto' ? 'Pre-match veto' : 'Anti-strat'
   return (
     <>
       <header>
@@ -326,7 +459,11 @@ function App({ data, controls }: { data: Data; controls: ReactNode }) {
               <b>{format(counts.casts_gridded)}</b> casts
             </span>
           </div>
-          <button className="export" disabled={!profile} onClick={() => window.print()}>
+          <button
+            className="export"
+            disabled={viewMode !== 'veto' && !profile}
+            onClick={() => window.print()}
+          >
             <Download size={17} />
             Export brief
           </button>
@@ -363,52 +500,81 @@ function App({ data, controls }: { data: Data; controls: ReactNode }) {
               </div>
             </>
           )}
-          <div className="arena">
-            <small>Map</small>
-            <Select
-              label="Map"
-              value={map.name}
-              icon={<img src={radar(map.name, '-banner')} alt="" />}
-              options={maps.map((m) => [
-                m.name,
-                title(m.name) + (profiles.some((p) => p.map === m.name) ? '' : ' · No rounds'),
-              ])}
-              onChange={changeMap}
-            />
-          </div>
+          {viewMode !== 'veto' && (
+            <div className="arena">
+              <small>Map</small>
+              <Select
+                label="Map"
+                value={map.name}
+                icon={<img src={radar(map.name, '-banner')} alt="" />}
+                options={maps.map((m) => [
+                  m.name,
+                  title(m.name) + (profiles.some((p) => p.map === m.name) ? '' : ' · No rounds'),
+                ])}
+                onChange={changeMap}
+              />
+            </div>
+          )}
           <div className="mode">
             <small>Scouting mode</small>
             <div className="segmented">
-              <button aria-pressed={!self} onClick={() => setSelf(false)}>
+              <button aria-pressed={viewMode === 'anti'} onClick={() => setViewMode('anti')}>
                 <Crosshair />
                 Anti-Strat
               </button>
-              <button aria-pressed={self} onClick={() => setSelf(true)}>
+              <button aria-pressed={viewMode === 'self'} onClick={() => setViewMode('self')}>
                 <ScanEye />
                 Self-Scouting
+              </button>
+              <button aria-pressed={viewMode === 'veto'} onClick={() => setViewMode('veto')}>
+                <Grid2x2 />
+                Veto Matrix
               </button>
             </div>
           </div>
         </div>
         <h2 className="print-only">
-          {home.name} {self ? '' : 'vs ' + team.name} · {title(map.name)} · {mode}
+          {home.name} {self ? '' : 'vs ' + opponent.name}
+          {viewMode !== 'veto' ? ' · ' + title(map.name) : ''} · {modeLabel}
         </h2>
-        {profile ? (
-          <Scout key={team.id + map.name + mode} {...{ data, team, map, home, profile, self }} />
+        {viewMode === 'veto' ? (
+          <VetoMatrix
+            data={data}
+            home={home}
+            opponent={opponent}
+            activeMap={map.name}
+            onSelectMap={inspectMapFromVeto}
+          />
         ) : (
-          <div className="panel empty">
-            <h2>
-              No {team.name} rounds on {title(map.name)}
-            </h2>
-            <p>Available maps for this team</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {profiles.map((p) => (
-                <button key={p.map} onClick={() => changeMap(p.map)}>
-                  {title(p.map)} · {p.rounds} rounds
-                </button>
-              ))}
-            </div>
-          </div>
+          <>
+            {profile ? (
+              <Scout key={team.id + map.name + modeLabel} {...{ data, team, map, home, profile, self }} />
+            ) : (
+              <div className="panel empty">
+                <h2>
+                  No {team.name} rounds on {title(map.name)}
+                </h2>
+                <p>Available maps for this team</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {profiles.map((p) => (
+                    <button key={p.map} onClick={() => changeMap(p.map)}>
+                      {title(p.map)} · {p.rounds} rounds
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {viewMode === 'anti' && (
+              <VetoMatrix
+                data={data}
+                home={home}
+                opponent={opponent}
+                activeMap={map.name}
+                onSelectMap={inspectMapFromVeto}
+                compact
+              />
+            )}
+          </>
         )}
         <footer>
           {data.index.is_synthetic_demo
@@ -466,7 +632,9 @@ function Workspace() {
             ? 'Scouting data unavailable'
             : demo
               ? 'Synthetic Demo Mode (No GRID Data)'
-              : 'Local dataset · ' + format(data.index.counts.series_processed) + ' series processed'}
+              : (imported ? 'Local folder · ' : 'GRID Aggregate Dataset · ') +
+                format(data.index.counts.series_processed) +
+                ' series processed'}
       </span>
       <div className="source-actions">
         {(!data || imported) && (
